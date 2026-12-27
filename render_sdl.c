@@ -1805,6 +1805,85 @@ void GLAPIENTRY gl_message_callback(GLenum source, GLenum type, GLenum id, GLenu
 }
 #endif
 
+//Panel positions are kept in windows.cfg, keyed by caption
+static tern_node *panel_positions;
+static uint8_t panel_positions_loaded;
+
+static char *panel_key(SDL_Window *win)
+{
+	char *key = strdup(SDL_GetWindowTitle(win));
+	for (char *c = key; *c; c++)
+	{
+		if (*c == ' ') {
+			*c = '_';
+		}
+	}
+	return key;
+}
+
+static void remember_panel(SDL_Window *win)
+{
+	int x, y;
+	char buffer[32];
+	SDL_GetWindowPosition(win, &x, &y);
+	snprintf(buffer, sizeof(buffer), "%d %d", x, y);
+	char *key = panel_key(win);
+	panel_positions = tern_insert_ptr(panel_positions, key, strdup(buffer));
+	free(key);
+}
+
+static void save_panel_positions(void)
+{
+	if (panel_positions) {
+		persist_config_at(config, panel_positions, "windows.cfg");
+	}
+}
+
+static void save_open_panels(void)
+{
+	for (int i = 0; i < num_extras; i++)
+	{
+		if (extras[i].win) {
+			remember_panel(extras[i].win);
+		}
+	}
+	save_panel_positions();
+}
+
+//Leaves x and y alone unless the saved spot is still on a connected display
+static void restore_panel(char *caption, int *x, int *y)
+{
+	if (!panel_positions_loaded) {
+		uint8_t unused;
+		panel_positions = load_overrideable_config("windows.cfg", "windows.cfg", &unused);
+		panel_positions_loaded = 1;
+		//registered after SDL_Quit, so it runs before it
+		atexit(save_open_panels);
+	}
+	char *key = strdup(caption);
+	for (char *c = key; *c; c++)
+	{
+		if (*c == ' ') {
+			*c = '_';
+		}
+	}
+	char *value = tern_find_ptr(panel_positions, key);
+	free(key);
+	SDL_Point p;
+	if (!value || sscanf(value, "%d %d", &p.x, &p.y) != 2) {
+		return;
+	}
+	for (int i = 0; i < SDL_GetNumVideoDisplays(); i++)
+	{
+		SDL_Rect bounds;
+		if (!SDL_GetDisplayBounds(i, &bounds) && SDL_PointInRect(&p, &bounds)) {
+			*x = p.x;
+			*y = p.y;
+			return;
+		}
+	}
+}
+
 uint8_t render_create_window_tex(char *caption, uint32_t width, uint32_t height, uint32_t tex_width, uint32_t tex_height, window_close_handler close_handler)
 {
 	uint8_t win_idx = 0xFF;
@@ -1834,6 +1913,7 @@ uint8_t render_create_window_tex(char *caption, uint32_t width, uint32_t height,
 	if (x != SDL_WINDOWPOS_UNDEFINED) {
 		x += main_width;
 	}
+	restore_panel(caption, &x, &y);
 	extras[win_idx].win = SDL_CreateWindow(caption, x, y, width, height, flags);
 	if (!extras[win_idx].win) {
 		goto fail_window;
@@ -1938,6 +2018,8 @@ uint32_t render_get_window_texture(uint8_t which)
 void render_destroy_window(uint8_t which)
 {
 	uint8_t win_idx = which - FRAMEBUFFER_USER_START;
+	remember_panel(extras[win_idx].win);
+	save_panel_positions();
 	if (extras[win_idx].renderer) {
 		//Destroying the renderers also frees the textures
 		SDL_DestroyRenderer(extras[win_idx].renderer);
