@@ -315,6 +315,21 @@ void lockon_media(char *lock_on_path)
 
 static uint32_t opts = 0;
 static uint8_t force_region = 0;
+#ifndef __EMSCRIPTEN__
+static void *fault_jump[5];
+//thread local so we never jump from a thread other than the one that set fault_jump
+static __thread uint8_t fault_jump_armed;
+static char fault_message[128];
+
+static void handle_emulation_fault(char *message)
+{
+	if (fault_jump_armed && current_system && current_system == game_system && cart.orig_path) {
+		snprintf(fault_message, sizeof(fault_message), "%s", message);
+		__builtin_longjmp(fault_jump, 1);
+	}
+}
+#endif
+
 void init_system_with_media(char *path, system_type force_stype)
 {
 	if (game_system) {
@@ -734,15 +749,36 @@ int main(int argc, char ** argv)
 	current_system->debugger_type = dtype;
 	current_system->enter_debugger = start_in_debugger && menu == debug_target;
 #ifndef __EMSCRIPTEN__
-	current_system->start_context(current_system,  menu ? NULL : statefile);
-	render_video_loop();
+	//set after a fault, the new system is loaded but hasn't run yet
+	static uint8_t needs_start;
+	if (__builtin_setjmp(fault_jump)) {
+		//replace the broken system with a freshly loaded one and leave it paused
+		char *path = cart.orig_path;
+		cart.orig_path = NULL;
+		init_system_with_media(path, force_stype);
+		if (lock_on.orig_path) {
+			load_media(lock_on.orig_path, &lock_on, NULL);
+		}
+		menu = 0;
+		current_system = game_system;
+		current_system->debugger_type = dtype;
+		current_system->enter_debugger = 0;
+		current_system->paused = 1;
+		needs_start = 1;
+		warning("%s\nThe cartridge was reset and is paused. Pause (F7) runs it, reload (F5) reads the ROM again.\n", fault_message);
+	} else {
+		fault_jump_armed = 1;
+		emulation_fault_handler = handle_emulation_fault;
+		current_system->start_context(current_system,  menu ? NULL : statefile);
+		render_video_loop();
+	}
 	for(;;)
 	{
 		if (current_system->should_exit) {
 			break;
 		}
 		uint8_t was_paused = current_system->paused;
-		while (current_system->paused) {
+		while (current_system->paused && !(needs_start && current_system->next_rom)) {
 			uint32_t start = render_elapsed_ms();
 			process_events();
 			render_update_display();
@@ -760,6 +796,7 @@ int main(int argc, char ** argv)
 		if (current_system->next_rom) {
 			char *next_rom = current_system->next_rom;
 			current_system->next_rom = NULL;
+			needs_start = 0;
 			init_system_with_media(next_rom, force_stype);
 			if (lock_on.orig_path) {
 				load_media(lock_on.orig_path, &lock_on, NULL);
@@ -769,6 +806,10 @@ int main(int argc, char ** argv)
 			current_system->debugger_type = dtype;
 			current_system->enter_debugger = start_in_debugger && menu == debug_target;
 			current_system->start_context(current_system, statefile);
+			render_video_loop();
+		} else if (needs_start) {
+			needs_start = 0;
+			current_system->start_context(current_system, NULL);
 			render_video_loop();
 		} else if (was_paused) {
 			current_system->resume_context(current_system);

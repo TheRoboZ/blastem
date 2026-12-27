@@ -2481,7 +2481,7 @@ void translate_m68k_move_from_sr(m68k_options *opts, m68kinst *inst, host_ea *sr
 
 void m68k_out_of_bounds_execution(uint32_t address)
 {
-	fatal_error("M68K attempted to execute code at unmapped or I/O address %X\n", address);
+	emulation_fault("M68K attempted to execute code at unmapped or I/O address %X", address);
 }
 
 void translate_out_of_bounds(m68k_options *opts, uint32_t address)

@@ -72,6 +72,10 @@ wchar_t *utf8_to_utf16(const char *text);
 char *utf16_to_utf8(const wchar_t *text);
 //Gets the smallest power of two that is >= a certain value, won't work for values > 0x80000000
 uint32_t nearest_pow2(uint32_t val);
+//Called when the emulated machine can't continue. A front end can set a handler that
+//doesn't return in order to recover, otherwise this is a fatal error
+extern void (*emulation_fault_handler)(char *message);
+void emulation_fault(char *format, uint32_t address);
 //Returns an array of normal files and directories residing in a directory
 dir_entry *get_dir_list(char *path, size_t *numret);
 //Frees a dir list returned by get_dir_list

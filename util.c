@@ -428,6 +428,17 @@ char *utf16_to_utf8(const wchar_t *text)
 	return out;
 }
 
+void (*emulation_fault_handler)(char *message);
+void emulation_fault(char *format, uint32_t address)
+{
+	char message[128];
+	snprintf(message, sizeof(message), format, address);
+	if (emulation_fault_handler) {
+		emulation_fault_handler(message);
+	}
+	fatal_error("%s\n", message);
+}
+
 uint32_t nearest_pow2(uint32_t val)
 {
 	uint32_t ret = 1;
