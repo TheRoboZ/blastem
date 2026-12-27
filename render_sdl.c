@@ -2015,6 +2015,23 @@ uint32_t render_get_window_texture(uint8_t which)
 }
 #endif
 
+uint8_t render_get_window_mouse(uint8_t which, float *x, float *y)
+{
+	SDL_Window *win = extras[which - FRAMEBUFFER_USER_START].win;
+	if (!win || SDL_GetMouseFocus() != win) {
+		return 0;
+	}
+	int mouse_x, mouse_y, width, height;
+	SDL_GetMouseState(&mouse_x, &mouse_y);
+	SDL_GetWindowSize(win, &width, &height);
+	if (mouse_x < 0 || mouse_y < 0 || mouse_x >= width || mouse_y >= height) {
+		return 0;
+	}
+	*x = (float)mouse_x / width;
+	*y = (float)mouse_y / height;
+	return 1;
+}
+
 void render_destroy_window(uint8_t which)
 {
 	uint8_t win_idx = which - FRAMEBUFFER_USER_START;

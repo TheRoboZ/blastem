@@ -588,3 +588,8 @@ char *read_bundled_file(char *name, uint32_t *sizeret)
 	}
 	return NULL;
 }
+
+uint8_t render_get_window_mouse(uint8_t which, float *x, float *y)
+{
+	return 0;
+}

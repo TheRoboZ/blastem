@@ -10,6 +10,7 @@
 #include "render.h"
 #include "util.h"
 #include "event_log.h"
+extern unsigned short osd_font[];
 #include "terminal.h"
 #ifndef DISABLE_NUKLEAR
 #include "nuklear_ui/debug_ui.h"
@@ -2368,6 +2369,81 @@ static void vram_debug_tms(pixel_t *fb, uint32_t pitch, vdp_context *context)
 	}
 }
 
+//Outlines the tile under the mouse in the VRAM panel and shows its index and VRAM address
+static void vram_debug_hover(pixel_t *fb, uint32_t pitch, vdp_context *context)
+{
+	float mouse_x, mouse_y;
+	if (!render_get_window_mouse(context->debug_fb_indices[DEBUG_VRAM], &mouse_x, &mouse_y)) {
+		return;
+	}
+	int x = mouse_x * 1024, y = mouse_y * 512;
+	int col = x / 16, cell_height = 16;
+	uint32_t index, address;
+	if (context->type == VDP_GENESIS && (context->regs[REG_MODE_2] & BIT_MODE_5)) {
+		if (context->double_res) {
+			cell_height = 32;
+		}
+		index = y / cell_height * 64 + col;
+		address = index * (context->double_res ? 64 : 32);
+	} else if (context->type != VDP_TMS9918A && (context->regs[REG_MODE_1] & BIT_MODE_4)) {
+		if (y >= 256) {
+			return;
+		}
+		//both halves show the same tiles with a different palette
+		index = y / 16 * 32 + (col & 31);
+		address = index * 32;
+	} else if (context->type != VDP_GENESIS) {
+		index = y / 16 * 64 + col;
+		address = index * 8;
+	} else {
+		return;
+	}
+	pixel_t fg = render_map_color(255, 255, 0), bg = render_map_color(0, 0, 0);
+	uint32_t line_pixels = pitch / sizeof(pixel_t);
+
+	int left = col * 16, top = y / cell_height * cell_height;
+	for (int i = 0; i < 16; i++)
+	{
+		fb[top * line_pixels + left + i] = fg;
+		fb[(top + cell_height - 1) * line_pixels + left + i] = fg;
+	}
+	for (int i = 0; i < cell_height; i++)
+	{
+		fb[(top + i) * line_pixels + left] = fg;
+		fb[(top + i) * line_pixels + left + 15] = fg;
+	}
+
+	char text[32];
+	snprintf(text, sizeof(text), "TILE $%03X (%u) @ $%04X", index, index, address);
+	int width = strlen(text) * 10 + 8;
+	//bottom left, or top left when the mouse is near the bottom
+	int box_top = y < 512 - 48 ? 512 - 21 : 0;
+	for (int row = 0; row < 21; row++)
+	{
+		for (int i = 0; i < width; i++)
+		{
+			fb[(box_top + row) * line_pixels + i] = bg;
+		}
+	}
+	for (int c = 0; text[c]; c++)
+	{
+		if (text[c] == ' ') {
+			continue;
+		}
+		//the font starts at '!', each glyph is 17 rows of 10 bits, lowest bit on the left
+		unsigned short *glyph = osd_font + (text[c] - '!') * 17;
+		for (int row = 0; row < 17; row++)
+		{
+			for (int bit = 0; bit < 10; bit++)
+			{
+				if (glyph[row] & (1 << bit)) {
+					fb[(box_top + 2 + row) * line_pixels + 4 + c * 10 + bit] = fg;
+				}
+			}
+		}
+	}
+}
+
 static void plane_debug_mode5(pixel_t *fb, uint32_t pitch, vdp_context *context)
 {
 	uint16_t hscroll_mask;
@@ -2968,6 +3044,7 @@ void vdp_update_per_frame_debug(vdp_context *context)
 		} else if (context->type != VDP_GENESIS) {
 			vram_debug_tms(fb, pitch, context);
 		}
+		vram_debug_hover(fb, pitch, context);
 		render_framebuffer_updated(context->debug_fb_indices[DEBUG_VRAM], 1024);
 	}
 

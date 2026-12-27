@@ -114,6 +114,8 @@ uint8_t render_create_window(char *caption, uint32_t width, uint32_t height, win
 uint32_t render_get_window_texture(uint8_t which);
 #endif
 void render_destroy_window(uint8_t which);
+//Mouse position as a fraction (0 to 1) of a panel's size, returns 0 if the mouse isn't over it
+uint8_t render_get_window_mouse(uint8_t which, float *x, float *y);
 pixel_t *render_get_framebuffer(uint8_t which, int *pitch);
 void render_framebuffer_updated(uint8_t which, int width);
 //returns the framebuffer index associated with the Window that has focus
