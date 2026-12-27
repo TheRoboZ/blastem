@@ -2384,6 +2384,10 @@ static void process_framebuffer(pixel_t *buffer, uint8_t which, int width)
 		}
 #ifndef DISABLE_OPENGL
 		else {
+			//the drawable size changes when a window moves to a display with another DPI
+			int drawable_width, drawable_height;
+			SDL_GL_GetDrawableSize(extras[win_idx].win, &drawable_width, &drawable_height);
+			glViewport(0, 0, drawable_width, drawable_height);
 			glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
 			glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 			if (extras[win_idx].on_render) {

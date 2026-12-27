@@ -78,6 +78,7 @@ struct nk_sdl_vertex {
 struct nk_sdl {
     struct nk_context ctx;
     SDL_Window *win;
+    int window_units;
 #ifndef DISABLE_OPENGL
     struct nk_sdl_device ogl;
 #endif
@@ -209,11 +210,16 @@ nk_sdl_render(struct nk_context *ctx, enum nk_anti_aliasing AA, int max_vertex_b
         {-1.0f,1.0f, 0.0f, 1.0f},
     };
     SDL_GL_GetDrawableSize(sdl->win, &display_width, &display_height);
-    ortho[0][0] /= (GLfloat)display_width;
-    ortho[1][1] /= (GLfloat)display_height;
+    /* panels lay out in window units so they follow DPI scaling, the main UI in pixels */
+    int layout_width = display_width, layout_height = display_height;
+    if (sdl->window_units) {
+        SDL_GetWindowSize(sdl->win, &layout_width, &layout_height);
+    }
+    ortho[0][0] /= (GLfloat)layout_width;
+    ortho[1][1] /= (GLfloat)layout_height;
 
-    scale.x = 1.0f;
-    scale.y = 1.0f;
+    scale.x = (float)display_width / (float)layout_width;
+    scale.y = (float)display_height / (float)layout_height;
 
     /* setup global state */
     glViewport(0,0,display_width,display_height);
@@ -293,7 +299,7 @@ nk_sdl_render(struct nk_context *ctx, enum nk_anti_aliasing AA, int max_vertex_b
             if (!cmd->elem_count) continue;
             glBindTexture(GL_TEXTURE_2D, (GLuint)cmd->texture.id);
             glScissor((GLint)(cmd->clip_rect.x * scale.x),
-                (GLint)((display_height - (GLint)(cmd->clip_rect.y + cmd->clip_rect.h)) * scale.y),
+                (GLint)((layout_height - (GLint)(cmd->clip_rect.y + cmd->clip_rect.h)) * scale.y),
                 (GLint)(cmd->clip_rect.w * scale.x),
                 (GLint)(cmd->clip_rect.h * scale.y));
             glDrawElements(GL_TRIANGLES, (GLsizei)cmd->elem_count, GL_UNSIGNED_SHORT, offset);

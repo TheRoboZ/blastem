@@ -3084,6 +3084,7 @@ struct nk_context *shared_nuklear_init(uint8_t window)
 #endif
 	}
 	struct nk_context *ret = nk_sdl_init(render_get_window(window));
+	((struct nk_sdl *)ret)->window_units = window >= FRAMEBUFFER_USER_START;
 #ifndef DISABLE_OPENGL
 	if (render_has_gl()) {
 		nk_sdl_device_create(ret);
